@@ -45,10 +45,20 @@ function clampToWorkArea(x, y, winWidth, winHeight) {
   };
 }
 
+function resolveCardinalDirection(dx, dy, fallback) {
+  const absX = Math.abs(dx);
+  const absY = Math.abs(dy);
+  if (absX < 1.5 && absY < 1.5) return fallback;
+  if (absX >= absY) {
+    return dx < 0 ? 'west' : 'east';
+  }
+  return dy < 0 ? 'north' : 'south';
+}
+
 function createMovementService(getWindow) {
   let moveTimer = null;
   let followStopTimer = null;
-  let currentFacing = 'right';
+  let currentFacing = 'south';
   let target = null;
   let isFollowing = false;
 
@@ -97,13 +107,11 @@ function createMovementService(getWindow) {
       const stepY = b.y + (dy / distance) * Math.min(speed, distance);
       const nextPos = clampToWorkArea(stepX, stepY, b.width, b.height);
 
-      if (Math.abs(dx) > 2) {
-        const nextFacing = dx < 0 ? 'left' : 'right';
-        if (nextFacing !== currentFacing) {
-          currentFacing = nextFacing;
-          if (typeof onDirection === 'function') {
-            onDirection(currentFacing);
-          }
+      const nextFacing = resolveCardinalDirection(dx, dy, currentFacing);
+      if (nextFacing !== currentFacing) {
+        currentFacing = nextFacing;
+        if (typeof onDirection === 'function') {
+          onDirection(currentFacing);
         }
       }
 
@@ -160,13 +168,11 @@ function createMovementService(getWindow) {
       const nextY = b.y + (dy / distance) * speed;
       const nextPos = clampToWorkArea(nextX, nextY, b.width, b.height);
 
-      if (Math.abs(dx) > 1) {
-        const nextFacing = dx < 0 ? 'left' : 'right';
-        if (nextFacing !== currentFacing) {
-          currentFacing = nextFacing;
-          if (typeof onDirection === 'function') {
-            onDirection(currentFacing);
-          }
+      const nextFacing = resolveCardinalDirection(dx, dy, currentFacing);
+      if (nextFacing !== currentFacing) {
+        currentFacing = nextFacing;
+        if (typeof onDirection === 'function') {
+          onDirection(currentFacing);
         }
       }
 

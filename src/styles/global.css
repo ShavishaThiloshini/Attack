@@ -51,8 +51,11 @@ body,
 }
 
 .attack-sprite {
+  display: block;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
   background: transparent;
-  transition: transform 140ms ease;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
 }

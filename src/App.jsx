@@ -23,9 +23,22 @@ function pickRandomMessage() {
   return CLICK_MESSAGES[Math.floor(Math.random() * CLICK_MESSAGES.length)];
 }
 
+const VALID_DIRECTIONS = new Set([
+  'north',
+  'south',
+  'east',
+  'west',
+  'north-east',
+  'north-west',
+  'south-east',
+  'south-west',
+  'left',
+  'right',
+]);
+
 function CharacterCompanion() {
   const [behavior, setBehavior] = useState(BEHAVIORS.IDLE);
-  const [facing, setFacing] = useState('right');
+  const [facing, setFacing] = useState('south');
   const [speechText, setSpeechText] = useState(null);
 
   const engineRef = useRef(null);
@@ -46,8 +59,8 @@ function CharacterCompanion() {
 
   useEffect(() => {
     const unsubscribeFacing = window.attackAPI?.onFacingChange?.((nextFacing) => {
-      if (nextFacing === 'left' || nextFacing === 'right') {
-        setFacing(nextFacing);
+      if (typeof nextFacing === 'string' && VALID_DIRECTIONS.has(nextFacing.toLowerCase())) {
+        setFacing(nextFacing.toLowerCase());
       }
     });
 
