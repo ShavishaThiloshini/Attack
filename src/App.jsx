@@ -1,37 +1,21 @@
 import React, { useEffect, useState } from 'react';
+import { AttackSprite } from './components/AttackSprite';
+import { ANIMATION_STATES } from './animations/attackAnimations';
 
 function App() {
-  const [status, setStatus] = useState('Connecting...');
+  const [behavior] = useState(ANIMATION_STATES.IDLE);
+  const [facing] = useState('right');
 
   useEffect(() => {
-    let active = true;
-
-    async function checkBridge() {
-      if (!window.attackAPI) {
-        if (active) setStatus('Browser preview');
-        return;
-      }
-
-      try {
-        const reply = await window.attackAPI.ping();
-        if (active) setStatus(reply === 'pong' ? 'Ready' : 'Connected');
-      } catch {
-        if (active) setStatus('Bridge error');
-      }
-    }
-
-    checkBridge();
-    return () => {
-      active = false;
-    };
+    if (!window.attackAPI) return;
+    window.attackAPI.ping().catch(() => {
+      // Keep UI quiet in the transparent companion window
+    });
   }, []);
 
   return (
     <main className="character-shell" aria-label="Attack Companion">
-      <div className="character-badge">
-        <span className="character-name">Attack</span>
-        <span className="character-status">{status}</span>
-      </div>
+      <AttackSprite state={behavior} facing={facing} size={144} />
     </main>
   );
 }
