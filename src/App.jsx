@@ -1,21 +1,58 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AttackSprite } from './components/AttackSprite';
-import { ANIMATION_STATES } from './animations/attackAnimations';
+import {
+  BEHAVIORS,
+  BEHAVIOR_TO_ANIMATION,
+  createBehaviorEngine,
+} from './animations/behaviorEngine';
 
 function App() {
-  const [behavior] = useState(ANIMATION_STATES.IDLE);
+  const [behavior, setBehavior] = useState(BEHAVIORS.IDLE);
   const [facing] = useState('right');
+  const engineRef = useRef(null);
 
   useEffect(() => {
-    if (!window.attackAPI) return;
-    window.attackAPI.ping().catch(() => {
-      // Keep UI quiet in the transparent companion window
+    const engine = createBehaviorEngine({
+      initialBehavior: BEHAVIORS.IDLE,
+      onChange: (snapshot) => {
+        setBehavior(snapshot.behavior);
+      },
     });
+    engineRef.current = engine;
+
+    let active = true;
+
+    async function bootstrap() {
+      if (window.attackAPI) {
+        try {
+          const state = await window.attackAPI.getState();
+          if (active && state && state.catPaused) {
+            engine.pause();
+            return;
+          }
+        } catch {
+          // Fall back to starting autonomous behaviour
+        }
+      }
+      if (active) {
+        engine.start();
+      }
+    }
+
+    bootstrap();
+
+    return () => {
+      active = false;
+      engine.destroy();
+      engineRef.current = null;
+    };
   }, []);
+
+  const animationState = BEHAVIOR_TO_ANIMATION[behavior] || 'idle';
 
   return (
     <main className="character-shell" aria-label="Attack Companion">
-      <AttackSprite state={behavior} facing={facing} size={144} />
+      <AttackSprite state={animationState} facing={facing} size={144} />
     </main>
   );
 }
