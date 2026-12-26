@@ -209,6 +209,27 @@ function deleteCustomReminder(id) {
   return { deleted: true, id };
 }
 
+function getExecution(reminderSource, reminderId, scheduledFor) {
+  return queryOne(
+    `SELECT * FROM reminder_executions
+     WHERE reminder_source = ? AND reminder_id = ? AND scheduled_for = ?;`,
+    [reminderSource, String(reminderId), String(scheduledFor)]
+  );
+}
+
+function updateExecutionStatus(id, status, executedAt = new Date().toISOString()) {
+  if (!VALID_STATUSES.has(status)) {
+    throw new Error(`Invalid execution status: ${String(status)}`);
+  }
+  runStatement(
+    `UPDATE reminder_executions
+     SET status = ?, executed_at = ?
+     WHERE id = ?;`,
+    [status, executedAt, id]
+  );
+  return queryOne('SELECT * FROM reminder_executions WHERE id = ?;', [id]);
+}
+
 function recordExecution({ reminder_source, reminder_id, scheduled_for, status = 'pending', executed_at = null }) {
   if (!VALID_SOURCES.has(reminder_source)) {
     throw new Error(`Invalid reminder_source: ${String(reminder_source)}`);
@@ -227,11 +248,7 @@ function recordExecution({ reminder_source, reminder_id, scheduled_for, status =
     [reminder_source, String(reminder_id), String(scheduled_for), status, executed_at]
   );
 
-  return queryOne(
-    `SELECT * FROM reminder_executions
-     WHERE reminder_source = ? AND reminder_id = ? AND scheduled_for = ?;`,
-    [reminder_source, String(reminder_id), String(scheduled_for)]
-  );
+  return getExecution(reminder_source, reminder_id, scheduled_for);
 }
 
 module.exports = {
@@ -241,5 +258,7 @@ module.exports = {
   createCustomReminder,
   updateCustomReminder,
   deleteCustomReminder,
+  getExecution,
+  updateExecutionStatus,
   recordExecution,
 };

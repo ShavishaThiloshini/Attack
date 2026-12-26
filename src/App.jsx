@@ -211,7 +211,11 @@ function CharacterCompanion() {
 
   const handleContextMenu = (e) => {
     e.preventDefault();
-    window.attackAPI?.showContextMenu?.().catch(() => {});
+  };
+
+  const handleOpenSettings = (e) => {
+    e.stopPropagation();
+    window.attackAPI?.openSettings?.('overview').catch(() => {});
   };
 
   const animationState = BEHAVIOR_TO_ANIMATION[behavior] || 'idle';
@@ -223,6 +227,17 @@ function CharacterCompanion() {
       onMouseDown={handleMouseDown}
       onContextMenu={handleContextMenu}
     >
+      <button
+        type="button"
+        className="settings-trigger-btn"
+        title="Open Settings"
+        aria-label="Open Settings"
+        onMouseDown={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => e.stopPropagation()}
+        onClick={handleOpenSettings}
+      >
+        ⚙
+      </button>
       {speechText && (
         <div className="speech-bubble" role="status" aria-live="polite">
           {speechText}

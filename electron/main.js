@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain } = require('electron');
 const { createCharacterWindow } = require('./windows/characterWindow');
 const { createSettingsWindow } = require('./windows/settingsWindow');
 const { initDatabase, closeDatabase } = require('./database/database');
@@ -12,6 +12,10 @@ let characterWindow = null;
 const movementService = createMovementService(() => characterWindow);
 const reminderManager = createReminderManager();
 
+if (process.platform === 'win32' && typeof app.setAppUserModelId === 'function') {
+  app.setAppUserModelId('com.projectattack.companion');
+}
+
 function notifyFacing(facing) {
   if (characterWindow && !characterWindow.isDestroyed()) {
     characterWindow.webContents.send('movement:facing', facing);
@@ -24,59 +28,6 @@ function broadcastState(state) {
       win.webContents.send('state:changed', state);
     }
   }
-}
-
-function toggleCatPaused() {
-  const current = appStateService.getState();
-  const next = appStateService.setCatPaused(!current.catPaused);
-  if (next.catPaused) {
-    movementService.stop();
-  }
-  broadcastState(next);
-  return next;
-}
-
-function toggleCatVisible() {
-  const current = appStateService.getState();
-  const next = appStateService.setCatVisible(!current.catVisible);
-  if (characterWindow && !characterWindow.isDestroyed()) {
-    if (next.catVisible) {
-      characterWindow.show();
-    } else {
-      movementService.stop();
-      characterWindow.hide();
-    }
-  }
-  broadcastState(next);
-  return next;
-}
-
-function buildContextMenu() {
-  const state = appStateService.getState();
-  return Menu.buildFromTemplate([
-    {
-      label: 'Open Settings',
-      click: () => createSettingsWindow('overview'),
-    },
-    {
-      label: 'Manage Reminders',
-      click: () => createSettingsWindow('reminders'),
-    },
-    { type: 'separator' },
-    {
-      label: state.catPaused ? 'Resume Cat' : 'Pause Cat',
-      click: () => toggleCatPaused(),
-    },
-    {
-      label: state.catVisible ? 'Hide Cat' : 'Show Cat',
-      click: () => toggleCatVisible(),
-    },
-    { type: 'separator' },
-    {
-      label: 'Exit Attack',
-      click: () => app.quit(),
-    },
-  ]);
 }
 
 function registerIpcHandlers() {
@@ -132,15 +83,36 @@ function registerIpcHandlers() {
     reminderService.getPresetReminders()
   );
   ipcMain.handle('reminders:preset:update', (_event, type, updates = {}) => {
+    const current = reminderService
+      .getPresetReminders()
+      .find((item) => item.reminder_type === type);
     const nextUpdates = { ...updates };
-    if (nextUpdates.enabled === true || nextUpdates.enabled === 1) {
-      const interval = nextUpdates.interval_minutes || 60;
-      if (nextUpdates.next_run_at === undefined) {
-        nextUpdates.next_run_at = computeNextRunAt(interval);
+    const effectiveEnabled =
+      nextUpdates.enabled !== undefined
+        ? Boolean(nextUpdates.enabled)
+        : Boolean(current?.enabled);
+    const effectiveInterval =
+      nextUpdates.interval_minutes !== undefined
+        ? Number(nextUpdates.interval_minutes)
+        : current?.interval_minutes || 60;
+
+    if (effectiveEnabled) {
+      const enabledJustTurnedOn =
+        (nextUpdates.enabled === true || nextUpdates.enabled === 1) && !current?.enabled;
+      const intervalChanged =
+        nextUpdates.interval_minutes !== undefined &&
+        Number(nextUpdates.interval_minutes) !== current?.interval_minutes;
+
+      if (
+        nextUpdates.next_run_at === undefined &&
+        (enabledJustTurnedOn || intervalChanged || !current?.next_run_at)
+      ) {
+        nextUpdates.next_run_at = computeNextRunAt(effectiveInterval);
       }
-    } else if (nextUpdates.enabled === false || nextUpdates.enabled === 0) {
+    } else {
       nextUpdates.next_run_at = null;
     }
+
     const updated = reminderService.updatePresetReminder(type, nextUpdates);
     reminderManager.refresh();
     return updated;
@@ -150,15 +122,21 @@ function registerIpcHandlers() {
   ipcMain.handle('reminders:custom:get-all', () =>
     reminderService.getCustomReminders()
   );
-  ipcMain.handle('reminders:custom:create', (_event, payload) =>
-    reminderService.createCustomReminder(payload)
-  );
-  ipcMain.handle('reminders:custom:update', (_event, id, updates) =>
-    reminderService.updateCustomReminder(id, updates)
-  );
-  ipcMain.handle('reminders:custom:delete', (_event, id) =>
-    reminderService.deleteCustomReminder(id)
-  );
+  ipcMain.handle('reminders:custom:create', (_event, payload) => {
+    const created = reminderService.createCustomReminder(payload);
+    reminderManager.refresh();
+    return created;
+  });
+  ipcMain.handle('reminders:custom:update', (_event, id, updates) => {
+    const updated = reminderService.updateCustomReminder(id, updates);
+    reminderManager.refresh();
+    return updated;
+  });
+  ipcMain.handle('reminders:custom:delete', (_event, id) => {
+    const deleted = reminderService.deleteCustomReminder(id);
+    reminderManager.refresh();
+    return deleted;
+  });
 
   // Desktop movement & cursor follow
   ipcMain.handle('movement:start-roaming', () =>
@@ -181,15 +159,7 @@ function registerIpcHandlers() {
   });
   ipcMain.handle('movement:screen-info', () => movementService.getScreenInfo());
 
-  // Context menu & window drag
-  ipcMain.handle('menu:show-context', (event) => {
-    const win = BrowserWindow.fromWebContents(event.sender) || characterWindow;
-    if (win && !win.isDestroyed()) {
-      buildContextMenu().popup({ window: win });
-    }
-    return { shown: true };
-  });
-
+  // Window drag
   ipcMain.on('window:move-by', (_event, dx, dy) => {
     if (typeof dx === 'number' && typeof dy === 'number') {
       movementService.moveBy(dx, dy);

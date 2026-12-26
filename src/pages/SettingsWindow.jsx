@@ -26,6 +26,7 @@ export function SettingsWindow({ initialSection = 'overview' }) {
   const [appState, setAppState] = useState({ catVisible: true, catPaused: false });
   const [settings, setSettings] = useState({});
   const [presets, setPresets] = useState([]);
+  const [presetDrafts, setPresetDrafts] = useState({});
   const [customs, setCustoms] = useState([]);
   const [form, setForm] = useState(EMPTY_CUSTOM_FORM);
   const [toast, setToast] = useState(null);
@@ -48,7 +49,17 @@ export function SettingsWindow({ initialSection = 'overview' }) {
       ]);
       if (st) setAppState(st);
       if (allSettings) setSettings(allSettings);
-      if (pr) setPresets(pr);
+      if (pr) {
+        setPresets(pr);
+        const drafts = {};
+        for (const p of pr) {
+          drafts[p.reminder_type] = {
+            interval_minutes: p.interval_minutes,
+            message: p.message,
+          };
+        }
+        setPresetDrafts(drafts);
+      }
       if (cu) setCustoms(cu);
       if (info) setAppInfo(info);
     } catch {
@@ -80,15 +91,36 @@ export function SettingsWindow({ initialSection = 'overview' }) {
     if (next) setAppState(next);
   };
 
-  const handlePresetSave = async (preset, updates) => {
+  const handlePresetSave = async (preset, updates = {}) => {
+    const draft = presetDrafts[preset.reminder_type] || {};
+    const intervalMinutes = Math.max(
+      1,
+      Math.round(Number(updates.interval_minutes ?? draft.interval_minutes ?? preset.interval_minutes) || 60)
+    );
+    const rawMsg = updates.message ?? draft.message ?? preset.message;
+    const message = String(rawMsg || '').trim() || preset.message;
+
+    const payload = {
+      ...updates,
+      interval_minutes: intervalMinutes,
+      message,
+    };
+
     const updated = await window.attackAPI?.updatePresetReminder(
       preset.reminder_type,
-      updates
+      payload
     );
     if (updated) {
       setPresets((prev) =>
         prev.map((p) => (p.reminder_type === updated.reminder_type ? updated : p))
       );
+      setPresetDrafts((prev) => ({
+        ...prev,
+        [updated.reminder_type]: {
+          interval_minutes: updated.interval_minutes,
+          message: updated.message,
+        },
+      }));
       showToast('Preset reminder saved.');
     }
   };
@@ -231,48 +263,78 @@ export function SettingsWindow({ initialSection = 'overview' }) {
           <>
             <h1 className="section-title">Preset Reminders</h1>
             <p className="section-subtitle">Configure Drink Water and Stretch notifications.</p>
-            {presets.map((preset) => (
-              <div className="card" key={preset.reminder_type}>
-                <div className="card-header">
-                  <span className="card-title">
-                    {preset.reminder_type === 'drink_water' ? 'Drink Water' : 'Stretch'}
-                  </span>
-                  <span className={`status-pill ${preset.enabled ? 'on' : ''}`}>
-                    {preset.enabled ? 'Enabled' : 'Disabled'}
-                  </span>
+            {presets.map((preset) => {
+              const draft = presetDrafts[preset.reminder_type] || {
+                interval_minutes: preset.interval_minutes,
+                message: preset.message,
+              };
+              return (
+                <div className="card" key={preset.reminder_type}>
+                  <div className="card-header">
+                    <span className="card-title">
+                      {preset.reminder_type === 'drink_water' ? 'Drink Water' : 'Stretch'}
+                    </span>
+                    <span className={`status-pill ${preset.enabled ? 'on' : ''}`}>
+                      {preset.enabled ? 'Enabled' : 'Disabled'}
+                    </span>
+                  </div>
+                  <div className="form-row">
+                    <label>Interval (minutes)</label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={draft.interval_minutes}
+                      onChange={(e) =>
+                        setPresetDrafts((prev) => ({
+                          ...prev,
+                          [preset.reminder_type]: {
+                            ...draft,
+                            interval_minutes: e.target.value,
+                          },
+                        }))
+                      }
+                    />
+                  </div>
+                  <div className="form-row">
+                    <label>Message</label>
+                    <input
+                      type="text"
+                      value={draft.message}
+                      onChange={(e) =>
+                        setPresetDrafts((prev) => ({
+                          ...prev,
+                          [preset.reminder_type]: {
+                            ...draft,
+                            message: e.target.value,
+                          },
+                        }))
+                      }
+                    />
+                  </div>
+                  {preset.enabled && preset.next_run_at && (
+                    <p style={{ fontSize: 12, color: '#7a5840', marginBottom: 10 }}>
+                      Next reminder: {new Date(preset.next_run_at).toLocaleTimeString()}
+                    </p>
+                  )}
+                  <div className="actions-row">
+                    <button
+                      className="btn btn-primary"
+                      onClick={() =>
+                        handlePresetSave(preset, { enabled: !preset.enabled })
+                      }
+                    >
+                      {preset.enabled ? 'Disable' : 'Enable'}
+                    </button>
+                    <button
+                      className="btn btn-secondary"
+                      onClick={() => handlePresetSave(preset, {})}
+                    >
+                      Save
+                    </button>
+                  </div>
                 </div>
-                <div className="form-row">
-                  <label>Interval (minutes)</label>
-                  <input
-                    type="number"
-                    min="1"
-                    defaultValue={preset.interval_minutes}
-                    onBlur={(e) =>
-                      handlePresetSave(preset, {
-                        interval_minutes: Math.max(1, Number(e.target.value) || 60),
-                      })
-                    }
-                  />
-                </div>
-                <div className="form-row">
-                  <label>Message</label>
-                  <input
-                    type="text"
-                    defaultValue={preset.message}
-                    onBlur={(e) => {
-                      const val = e.target.value.trim();
-                      if (val) handlePresetSave(preset, { message: val });
-                    }}
-                  />
-                </div>
-                <button
-                  className="btn btn-primary"
-                  onClick={() => handlePresetSave(preset, { enabled: !preset.enabled })}
-                >
-                  {preset.enabled ? 'Disable' : 'Enable'}
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </>
         )}
 

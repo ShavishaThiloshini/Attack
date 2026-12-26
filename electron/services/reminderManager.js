@@ -1,11 +1,44 @@
 const { Notification } = require('electron');
 const reminderService = require('./reminderService');
 
-const CHECK_INTERVAL_MS = 30 * 1000; // check every 30 seconds
+const CHECK_INTERVAL_MS = 10 * 1000; // check every 10 seconds
 
 function computeNextRunAt(intervalMinutes, fromDate = new Date()) {
   const safeMinutes = Math.max(1, Number(intervalMinutes) || 60);
   return new Date(fromDate.getTime() + safeMinutes * 60 * 1000).toISOString();
+}
+
+function computeNextCustomRunAt(reminder, fromDate = new Date()) {
+  const baseMs = Date.parse(reminder.next_run_at || reminder.scheduled_at);
+  const nowMs = fromDate.getTime();
+  const type = reminder.recurrence_type || 'once';
+
+  if (type === 'once') {
+    return null;
+  }
+
+  if (type === 'interval') {
+    const mins = Math.max(1, Number(reminder.recurrence_interval) || 60);
+    return new Date(nowMs + mins * 60 * 1000).toISOString();
+  }
+
+  if (type === 'daily') {
+    let nextMs = Number.isNaN(baseMs) ? nowMs : baseMs;
+    while (nextMs <= nowMs) {
+      nextMs += 24 * 60 * 60 * 1000;
+    }
+    return new Date(nextMs).toISOString();
+  }
+
+  if (type === 'weekly') {
+    let nextMs = Number.isNaN(baseMs) ? nowMs : baseMs;
+    while (nextMs <= nowMs) {
+      nextMs += 7 * 24 * 60 * 60 * 1000;
+    }
+    return new Date(nextMs).toISOString();
+  }
+
+  return null;
 }
 
 function sendDesktopNotification(title, body) {
@@ -29,6 +62,31 @@ function formatPresetTitle(reminderType) {
   if (reminderType === 'drink_water') return 'Attack — Drink Water';
   if (reminderType === 'stretch') return 'Attack — Stretch';
   return 'Attack Reminder';
+}
+
+function claimAndDeliver({ source, id, scheduledFor, title, body, isStale, now }) {
+  const existing = reminderService.getExecution(source, id, scheduledFor);
+  if (existing) {
+    return existing.status;
+  }
+
+  const record = reminderService.recordExecution({
+    reminder_source: source,
+    reminder_id: id,
+    scheduled_for: scheduledFor,
+    status: 'pending',
+    executed_at: null,
+  });
+
+  if (isStale) {
+    reminderService.updateExecutionStatus(record.id, 'skipped', now.toISOString());
+    return 'skipped';
+  }
+
+  const result = sendDesktopNotification(title, body);
+  const finalStatus = result.delivered ? 'delivered' : 'failed';
+  reminderService.updateExecutionStatus(record.id, finalStatus, now.toISOString());
+  return finalStatus;
 }
 
 function createReminderManager() {
@@ -63,27 +121,15 @@ function createReminderManager() {
       const maxLateMs = Math.max(preset.interval_minutes * 60 * 1000 * 2, 10 * 60 * 1000);
       const isStale = nowMs - scheduledMs > maxLateMs;
 
-      if (isStale) {
-        reminderService.recordExecution({
-          reminder_source: 'preset',
-          reminder_id: preset.reminder_type,
-          scheduled_for: preset.next_run_at,
-          status: 'skipped',
-          executed_at: now.toISOString(),
-        });
-      } else {
-        const result = sendDesktopNotification(
-          formatPresetTitle(preset.reminder_type),
-          preset.message
-        );
-        reminderService.recordExecution({
-          reminder_source: 'preset',
-          reminder_id: preset.reminder_type,
-          scheduled_for: preset.next_run_at,
-          status: result.delivered ? 'delivered' : 'failed',
-          executed_at: now.toISOString(),
-        });
-      }
+      claimAndDeliver({
+        source: 'preset',
+        id: preset.reminder_type,
+        scheduledFor: preset.next_run_at,
+        title: formatPresetTitle(preset.reminder_type),
+        body: preset.message,
+        isStale,
+        now,
+      });
 
       reminderService.updatePresetReminder(preset.reminder_type, {
         next_run_at: computeNextRunAt(preset.interval_minutes, now),
@@ -91,11 +137,47 @@ function createReminderManager() {
     }
   }
 
+  function processCustomReminders(now = new Date()) {
+    const customs = reminderService.getCustomReminders();
+    const nowMs = now.getTime();
+
+    for (const item of customs) {
+      if (!item.enabled || !item.next_run_at) continue;
+
+      const scheduledMs = Date.parse(item.next_run_at);
+      if (Number.isNaN(scheduledMs) || scheduledMs > nowMs) continue;
+
+      const isStale = nowMs - scheduledMs > 15 * 60 * 1000;
+
+      claimAndDeliver({
+        source: 'custom',
+        id: item.id,
+        scheduledFor: item.next_run_at,
+        title: `Attack — ${item.title}`,
+        body: item.message,
+        isStale,
+        now,
+      });
+
+      const nextRunAt = computeNextCustomRunAt(item, now);
+      reminderService.updateCustomReminder(item.id, {
+        enabled: item.recurrence_type === 'once' ? 0 : item.enabled,
+        next_run_at: nextRunAt,
+      });
+    }
+  }
+
   function tick() {
+    const now = new Date();
     try {
-      processPresetReminders(new Date());
+      processPresetReminders(now);
     } catch {
-      // Keep scheduler alive even if a single tick encounters an error
+      // Keep scheduler alive even if preset check encounters an error
+    }
+    try {
+      processCustomReminders(now);
+    } catch {
+      // Keep scheduler alive even if custom check encounters an error
     }
   }
 
@@ -127,4 +209,5 @@ function createReminderManager() {
 module.exports = {
   createReminderManager,
   computeNextRunAt,
+  computeNextCustomRunAt,
 };

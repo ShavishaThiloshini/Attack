@@ -47,6 +47,36 @@ body,
   cursor: pointer;
 }
 
+.settings-trigger-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1.5px solid #6b3f1f;
+  background: rgba(255, 248, 238, 0.9);
+  color: #4a2c16;
+  font-size: 14px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.45;
+  transition: opacity 150ms ease, background 150ms ease;
+  z-index: 10;
+}
+
+.character-shell:hover .settings-trigger-btn,
+.settings-trigger-btn:focus-visible {
+  opacity: 1;
+}
+
+.settings-trigger-btn:hover {
+  background: #fff8ee;
+}
+
 .attack-sprite {
   display: block;
   image-rendering: pixelated;
