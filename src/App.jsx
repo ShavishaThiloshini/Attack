@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AttackSprite } from './components/AttackSprite';
+import { SettingsWindow } from './pages/SettingsWindow';
 import {
   BEHAVIORS,
   BEHAVIOR_TO_ANIMATION,
@@ -22,7 +23,7 @@ function pickRandomMessage() {
   return CLICK_MESSAGES[Math.floor(Math.random() * CLICK_MESSAGES.length)];
 }
 
-function App() {
+function CharacterCompanion() {
   const [behavior, setBehavior] = useState(BEHAVIORS.IDLE);
   const [facing, setFacing] = useState('right');
   const [speechText, setSpeechText] = useState(null);
@@ -179,6 +180,14 @@ function App() {
       </div>
     </main>
   );
+}
+
+function App() {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('view') === 'settings') {
+    return <SettingsWindow initialSection={params.get('section') || 'overview'} />;
+  }
+  return <CharacterCompanion />;
 }
 
 export default App;

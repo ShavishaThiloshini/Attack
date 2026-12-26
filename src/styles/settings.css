@@ -1,0 +1,179 @@
+.settings-layout {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  background: #fdf6ec;
+  color: #2c1810;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  user-select: text;
+}
+
+.settings-sidebar {
+  width: 210px;
+  background: #f2e4d0;
+  border-right: 1px solid #dfc8ab;
+  padding: 20px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-brand {
+  font-size: 18px;
+  font-weight: 700;
+  color: #5c3418;
+  padding: 0 10px 14px;
+  border-bottom: 1px solid #dfc8ab;
+  margin-bottom: 6px;
+}
+
+.nav-btn {
+  text-align: left;
+  padding: 9px 12px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #4a2c16;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.nav-btn:hover {
+  background: #e9d5bb;
+}
+
+.nav-btn.active {
+  background: #c98a4b;
+  color: #fff9f0;
+}
+
+.settings-content {
+  flex: 1;
+  padding: 24px 28px;
+  overflow-y: auto;
+}
+
+.section-title {
+  font-size: 20px;
+  font-weight: 700;
+  margin-bottom: 6px;
+  color: #3d2210;
+}
+
+.section-subtitle {
+  font-size: 13px;
+  color: #7a5840;
+  margin-bottom: 20px;
+}
+
+.card {
+  background: #fffaf2;
+  border: 1px solid #e5d2b8;
+  border-radius: 12px;
+  padding: 16px 18px;
+  margin-bottom: 14px;
+}
+
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.card-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #3d2210;
+}
+
+.form-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 12px;
+}
+
+.form-row label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #5c3e28;
+}
+
+.form-row input,
+.form-row select,
+.form-row textarea {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid #d5bc9c;
+  background: #fff;
+  color: #2c1810;
+  font-size: 13px;
+}
+
+.btn {
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: none;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-primary {
+  background: #c98a4b;
+  color: #fff9f0;
+}
+
+.btn-primary:hover {
+  background: #b5773b;
+}
+
+.btn-secondary {
+  background: #ead9c3;
+  color: #3d2210;
+}
+
+.btn-danger {
+  background: #d95d52;
+  color: #fff;
+}
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 0;
+}
+
+.status-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: #e6d3ba;
+  color: #4a2c16;
+}
+
+.status-pill.on {
+  background: #cde5c4;
+  color: #22541d;
+}
+
+.actions-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.toast {
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #e2f1dc;
+  color: #23531d;
+  font-size: 12px;
+  font-weight: 600;
+}
