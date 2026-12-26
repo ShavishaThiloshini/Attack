@@ -8,11 +8,22 @@ contextBridge.exposeInMainWorld('attackAPI', {
   getState: () => ipcRenderer.invoke('state:get'),
   setCatVisible: (visible) => ipcRenderer.invoke('state:set-visible', visible),
   setCatPaused: (paused) => ipcRenderer.invoke('state:set-paused', paused),
+  onStateChange: (callback) => {
+    const handler = (_event, state) => callback(state);
+    ipcRenderer.on('state:changed', handler);
+    return () => ipcRenderer.removeListener('state:changed', handler);
+  },
 
   // Settings
   getSettings: () => ipcRenderer.invoke('settings:get-all'),
   getSetting: (key) => ipcRenderer.invoke('settings:get', key),
   setSetting: (key, value) => ipcRenderer.invoke('settings:set', key, value),
+  openSettings: (section) => ipcRenderer.invoke('windows:open-settings', section),
+  onSettingsNavigate: (callback) => {
+    const handler = (_event, section) => callback(section);
+    ipcRenderer.on('settings:navigate', handler);
+    return () => ipcRenderer.removeListener('settings:navigate', handler);
+  },
 
   // Preset reminders
   getPresetReminders: () => ipcRenderer.invoke('reminders:preset:get-all'),
@@ -28,8 +39,9 @@ contextBridge.exposeInMainWorld('attackAPI', {
   deleteCustomReminder: (id) =>
     ipcRenderer.invoke('reminders:custom:delete', id),
 
-  // Desktop movement
+  // Desktop movement & cursor follow
   startRoaming: () => ipcRenderer.invoke('movement:start-roaming'),
+  startFollowing: (durationMs) => ipcRenderer.invoke('movement:start-follow', durationMs),
   stopMovement: () => ipcRenderer.invoke('movement:stop'),
   getScreenInfo: () => ipcRenderer.invoke('movement:screen-info'),
   onFacingChange: (callback) => {
@@ -37,4 +49,12 @@ contextBridge.exposeInMainWorld('attackAPI', {
     ipcRenderer.on('movement:facing', handler);
     return () => ipcRenderer.removeListener('movement:facing', handler);
   },
+  onFollowComplete: (callback) => {
+    const handler = () => callback();
+    ipcRenderer.on('movement:follow-complete', handler);
+    return () => ipcRenderer.removeListener('movement:follow-complete', handler);
+  },
+
+  // Context menu
+  showContextMenu: () => ipcRenderer.invoke('menu:show-context'),
 });

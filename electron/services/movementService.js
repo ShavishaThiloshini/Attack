@@ -47,15 +47,77 @@ function clampToWorkArea(x, y, winWidth, winHeight) {
 
 function createMovementService(getWindow) {
   let moveTimer = null;
+  let followStopTimer = null;
   let currentFacing = 'right';
   let target = null;
+  let isFollowing = false;
 
   function stop() {
     if (moveTimer !== null) {
       clearInterval(moveTimer);
       moveTimer = null;
     }
+    if (followStopTimer !== null) {
+      clearTimeout(followStopTimer);
+      followStopTimer = null;
+    }
     target = null;
+    isFollowing = false;
+  }
+
+  function startFollowing({ durationMs, speed = 6, onDirection, onComplete } = {}) {
+    stop();
+    isFollowing = true;
+
+    const minMs = 45000;
+    const maxMs = 60000;
+    const followDuration =
+      typeof durationMs === 'number' && durationMs > 0
+        ? durationMs
+        : Math.floor(Math.random() * (maxMs - minMs + 1)) + minMs;
+
+    moveTimer = setInterval(() => {
+      const win = getWindow();
+      if (!win || win.isDestroyed() || !isFollowing) {
+        stop();
+        return;
+      }
+
+      const cursor = screen.getCursorScreenPoint();
+      const b = win.getBounds();
+      const centerX = b.x + b.width / 2;
+      const centerY = b.y + b.height / 2;
+      const dx = cursor.x - centerX;
+      const dy = cursor.y - centerY;
+      const distance = Math.hypot(dx, dy);
+
+      if (distance < 18) return;
+
+      const stepX = b.x + (dx / distance) * Math.min(speed, distance);
+      const stepY = b.y + (dy / distance) * Math.min(speed, distance);
+      const nextPos = clampToWorkArea(stepX, stepY, b.width, b.height);
+
+      if (Math.abs(dx) > 2) {
+        const nextFacing = dx < 0 ? 'left' : 'right';
+        if (nextFacing !== currentFacing) {
+          currentFacing = nextFacing;
+          if (typeof onDirection === 'function') {
+            onDirection(currentFacing);
+          }
+        }
+      }
+
+      win.setPosition(nextPos.x, nextPos.y, false);
+    }, TICK_INTERVAL_MS);
+
+    followStopTimer = setTimeout(() => {
+      stop();
+      if (typeof onComplete === 'function') {
+        onComplete();
+      }
+    }, followDuration);
+
+    return { durationMs: followDuration, facing: currentFacing };
   }
 
   function getWindowBounds() {
@@ -148,6 +210,7 @@ function createMovementService(getWindow) {
 
   return {
     startRoaming,
+    startFollowing,
     moveTo,
     stop,
     getScreenInfo,

@@ -1,5 +1,6 @@
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain } = require('electron');
 const { createCharacterWindow } = require('./windows/characterWindow');
+const { createSettingsWindow } = require('./windows/settingsWindow');
 const { initDatabase, closeDatabase } = require('./database/database');
 const settingsService = require('./services/settingsService');
 const reminderService = require('./services/reminderService');
@@ -13,6 +14,67 @@ function notifyFacing(facing) {
   if (characterWindow && !characterWindow.isDestroyed()) {
     characterWindow.webContents.send('movement:facing', facing);
   }
+}
+
+function broadcastState(state) {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) {
+      win.webContents.send('state:changed', state);
+    }
+  }
+}
+
+function toggleCatPaused() {
+  const current = appStateService.getState();
+  const next = appStateService.setCatPaused(!current.catPaused);
+  if (next.catPaused) {
+    movementService.stop();
+  }
+  broadcastState(next);
+  return next;
+}
+
+function toggleCatVisible() {
+  const current = appStateService.getState();
+  const next = appStateService.setCatVisible(!current.catVisible);
+  if (characterWindow && !characterWindow.isDestroyed()) {
+    if (next.catVisible) {
+      characterWindow.show();
+    } else {
+      movementService.stop();
+      characterWindow.hide();
+    }
+  }
+  broadcastState(next);
+  return next;
+}
+
+function buildContextMenu() {
+  const state = appStateService.getState();
+  return Menu.buildFromTemplate([
+    {
+      label: 'Open Settings',
+      click: () => createSettingsWindow('overview'),
+    },
+    {
+      label: 'Manage Reminders',
+      click: () => createSettingsWindow('reminders'),
+    },
+    { type: 'separator' },
+    {
+      label: state.catPaused ? 'Resume Cat' : 'Pause Cat',
+      click: () => toggleCatPaused(),
+    },
+    {
+      label: state.catVisible ? 'Hide Cat' : 'Show Cat',
+      click: () => toggleCatVisible(),
+    },
+    { type: 'separator' },
+    {
+      label: 'Exit Attack',
+      click: () => app.quit(),
+    },
+  ]);
 }
 
 function registerIpcHandlers() {
@@ -31,22 +93,37 @@ function registerIpcHandlers() {
     if (typeof visible !== 'boolean') {
       throw new Error('visible must be a boolean.');
     }
-    return appStateService.setCatVisible(visible);
+    const next = appStateService.setCatVisible(visible);
+    if (characterWindow && !characterWindow.isDestroyed()) {
+      if (visible) characterWindow.show();
+      else {
+        movementService.stop();
+        characterWindow.hide();
+      }
+    }
+    broadcastState(next);
+    return next;
   });
   ipcMain.handle('state:set-paused', (_event, paused) => {
     if (typeof paused !== 'boolean') {
       throw new Error('paused must be a boolean.');
     }
     if (paused) movementService.stop();
-    return appStateService.setCatPaused(paused);
+    const next = appStateService.setCatPaused(paused);
+    broadcastState(next);
+    return next;
   });
 
-  // Settings
+  // Settings & windows
   ipcMain.handle('settings:get-all', () => settingsService.getAllSettings());
   ipcMain.handle('settings:get', (_event, key) => settingsService.getSetting(key));
   ipcMain.handle('settings:set', (_event, key, value) =>
     settingsService.setSetting(key, value)
   );
+  ipcMain.handle('windows:open-settings', (_event, section = 'overview') => {
+    createSettingsWindow(section);
+    return { opened: true, section };
+  });
 
   // Preset reminders
   ipcMain.handle('reminders:preset:get-all', () =>
@@ -70,22 +147,44 @@ function registerIpcHandlers() {
     reminderService.deleteCustomReminder(id)
   );
 
-  // Desktop movement
+  // Desktop movement & cursor follow
   ipcMain.handle('movement:start-roaming', () =>
     movementService.startRoaming({ onDirection: notifyFacing })
+  );
+  ipcMain.handle('movement:start-follow', (_event, durationMs) =>
+    movementService.startFollowing({
+      durationMs,
+      onDirection: notifyFacing,
+      onComplete: () => {
+        if (characterWindow && !characterWindow.isDestroyed()) {
+          characterWindow.webContents.send('movement:follow-complete');
+        }
+      },
+    })
   );
   ipcMain.handle('movement:stop', () => {
     movementService.stop();
     return { stopped: true };
   });
   ipcMain.handle('movement:screen-info', () => movementService.getScreenInfo());
+
+  // Context menu
+  ipcMain.handle('menu:show-context', () => {
+    if (characterWindow && !characterWindow.isDestroyed()) {
+      buildContextMenu().popup({ window: characterWindow });
+    }
+    return { shown: true };
+  });
 }
 
 app.whenReady().then(async () => {
   await initDatabase(app.getPath('userData'));
-  appStateService.hydrateFromDatabase();
+  const initialState = appStateService.hydrateFromDatabase();
   registerIpcHandlers();
   characterWindow = createCharacterWindow();
+  if (!initialState.catVisible) {
+    characterWindow.hide();
+  }
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

@@ -6,10 +6,42 @@ import {
   createBehaviorEngine,
 } from './animations/behaviorEngine';
 
+const CLICK_MESSAGES = [
+  'Meow! Need a break?',
+  'Purr... keep going!',
+  'Hi there, friend!',
+  'Don’t forget to smile!',
+  'Stretch those paws!',
+  'I’m watching over you!',
+];
+
+const DOUBLE_CLICK_DELAY_MS = 260;
+const MESSAGE_DURATION_MS = 3500;
+
+function pickRandomMessage() {
+  return CLICK_MESSAGES[Math.floor(Math.random() * CLICK_MESSAGES.length)];
+}
+
 function App() {
   const [behavior, setBehavior] = useState(BEHAVIORS.IDLE);
   const [facing, setFacing] = useState('right');
+  const [speechText, setSpeechText] = useState(null);
+
   const engineRef = useRef(null);
+  const clickTimerRef = useRef(null);
+  const messageTimerRef = useRef(null);
+  const isFollowingRef = useRef(false);
+
+  const clearInteractionTimers = () => {
+    if (clickTimerRef.current) {
+      clearTimeout(clickTimerRef.current);
+      clickTimerRef.current = null;
+    }
+    if (messageTimerRef.current) {
+      clearTimeout(messageTimerRef.current);
+      messageTimerRef.current = null;
+    }
+  };
 
   useEffect(() => {
     const unsubscribeFacing = window.attackAPI?.onFacingChange?.((nextFacing) => {
@@ -18,10 +50,26 @@ function App() {
       }
     });
 
+    const unsubscribeFollowComplete = window.attackAPI?.onFollowComplete?.(() => {
+      isFollowingRef.current = false;
+      engineRef.current?.releaseLock();
+    });
+
+    const unsubscribeStateChange = window.attackAPI?.onStateChange?.((state) => {
+      if (!state) return;
+      if (state.catPaused) {
+        isFollowingRef.current = false;
+        engineRef.current?.pause();
+      } else {
+        engineRef.current?.resume();
+      }
+    });
+
     const engine = createBehaviorEngine({
       initialBehavior: BEHAVIORS.IDLE,
       onChange: (snapshot) => {
         setBehavior(snapshot.behavior);
+        if (snapshot.locked || isFollowingRef.current) return;
         if (!snapshot.paused && snapshot.behavior === BEHAVIORS.WALKING) {
           window.attackAPI?.startRoaming?.().catch(() => {});
         } else {
@@ -54,18 +102,81 @@ function App() {
 
     return () => {
       active = false;
+      clearInteractionTimers();
       window.attackAPI?.stopMovement?.().catch(() => {});
       if (typeof unsubscribeFacing === 'function') unsubscribeFacing();
+      if (typeof unsubscribeFollowComplete === 'function') unsubscribeFollowComplete();
+      if (typeof unsubscribeStateChange === 'function') unsubscribeStateChange();
       engine.destroy();
       engineRef.current = null;
     };
   }, []);
 
+  const handleSingleClick = () => {
+    if (isFollowingRef.current) return;
+    if (clickTimerRef.current) clearTimeout(clickTimerRef.current);
+
+    clickTimerRef.current = setTimeout(() => {
+      clickTimerRef.current = null;
+      const engine = engineRef.current;
+      const msg = pickRandomMessage();
+      setSpeechText(msg);
+      engine?.setBehavior(BEHAVIORS.MESSAGE, { lock: true });
+
+      if (messageTimerRef.current) clearTimeout(messageTimerRef.current);
+      messageTimerRef.current = setTimeout(() => {
+        messageTimerRef.current = null;
+        setSpeechText(null);
+        engine?.releaseLock();
+      }, MESSAGE_DURATION_MS);
+    }, DOUBLE_CLICK_DELAY_MS);
+  };
+
+  const handleDoubleClick = () => {
+    if (clickTimerRef.current) {
+      clearTimeout(clickTimerRef.current);
+      clickTimerRef.current = null;
+    }
+    if (messageTimerRef.current) {
+      clearTimeout(messageTimerRef.current);
+      messageTimerRef.current = null;
+    }
+    setSpeechText(null);
+
+    if (isFollowingRef.current) return;
+    isFollowingRef.current = true;
+    engineRef.current?.setBehavior(BEHAVIORS.FOLLOWING, { lock: true });
+    window.attackAPI?.startFollowing?.().catch(() => {
+      isFollowingRef.current = false;
+      engineRef.current?.releaseLock();
+    });
+  };
+
+  const handleContextMenu = (e) => {
+    e.preventDefault();
+    window.attackAPI?.showContextMenu?.().catch(() => {});
+  };
+
   const animationState = BEHAVIOR_TO_ANIMATION[behavior] || 'idle';
 
   return (
-    <main className="character-shell" aria-label="Attack Companion">
-      <AttackSprite state={animationState} facing={facing} size={144} />
+    <main
+      className="character-shell"
+      aria-label="Attack Companion"
+      onContextMenu={handleContextMenu}
+    >
+      {speechText && (
+        <div className="speech-bubble" role="status" aria-live="polite">
+          {speechText}
+        </div>
+      )}
+      <div
+        className="sprite-hit-area"
+        onClick={handleSingleClick}
+        onDoubleClick={handleDoubleClick}
+      >
+        <AttackSprite state={animationState} facing={facing} size={144} />
+      </div>
     </main>
   );
 }
