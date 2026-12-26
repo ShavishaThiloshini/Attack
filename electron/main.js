@@ -4,8 +4,16 @@ const { initDatabase, closeDatabase } = require('./database/database');
 const settingsService = require('./services/settingsService');
 const reminderService = require('./services/reminderService');
 const appStateService = require('./services/appStateService');
+const { createMovementService } = require('./services/movementService');
 
 let characterWindow = null;
+const movementService = createMovementService(() => characterWindow);
+
+function notifyFacing(facing) {
+  if (characterWindow && !characterWindow.isDestroyed()) {
+    characterWindow.webContents.send('movement:facing', facing);
+  }
+}
 
 function registerIpcHandlers() {
   ipcMain.handle('app:get-info', () => ({
@@ -29,6 +37,7 @@ function registerIpcHandlers() {
     if (typeof paused !== 'boolean') {
       throw new Error('paused must be a boolean.');
     }
+    if (paused) movementService.stop();
     return appStateService.setCatPaused(paused);
   });
 
@@ -60,6 +69,16 @@ function registerIpcHandlers() {
   ipcMain.handle('reminders:custom:delete', (_event, id) =>
     reminderService.deleteCustomReminder(id)
   );
+
+  // Desktop movement
+  ipcMain.handle('movement:start-roaming', () =>
+    movementService.startRoaming({ onDirection: notifyFacing })
+  );
+  ipcMain.handle('movement:stop', () => {
+    movementService.stop();
+    return { stopped: true };
+  });
+  ipcMain.handle('movement:screen-info', () => movementService.getScreenInfo());
 }
 
 app.whenReady().then(async () => {
@@ -76,6 +95,7 @@ app.whenReady().then(async () => {
 });
 
 app.on('before-quit', () => {
+  movementService.stop();
   closeDatabase();
 });
 

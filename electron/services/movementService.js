@@ -1,0 +1,162 @@
+const { screen } = require('electron');
+
+const DEFAULT_SPEED_PX_PER_TICK = 4;
+const TICK_INTERVAL_MS = 33; // ~30fps smooth window movement
+
+function getCombinedWorkArea() {
+  const displays = screen.getAllDisplays();
+  if (!displays || displays.length === 0) {
+    const primary = screen.getPrimaryDisplay();
+    return primary.workArea;
+  }
+
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+
+  for (const d of displays) {
+    const { x, y, width, height } = d.workArea;
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (x + width > maxX) maxX = x + width;
+    if (y + height > maxY) maxY = y + height;
+  }
+
+  return {
+    x: minX,
+    y: minY,
+    width: maxX - minX,
+    height: maxY - minY,
+  };
+}
+
+function clampToWorkArea(x, y, winWidth, winHeight) {
+  const area = getCombinedWorkArea();
+  const minX = area.x;
+  const maxX = Math.max(area.x, area.x + area.width - winWidth);
+  const minY = area.y;
+  const maxY = Math.max(area.y, area.y + area.height - winHeight);
+
+  return {
+    x: Math.round(Math.min(Math.max(x, minX), maxX)),
+    y: Math.round(Math.min(Math.max(y, minY), maxY)),
+    bounds: { minX, maxX, minY, maxY },
+  };
+}
+
+function createMovementService(getWindow) {
+  let moveTimer = null;
+  let currentFacing = 'right';
+  let target = null;
+
+  function stop() {
+    if (moveTimer !== null) {
+      clearInterval(moveTimer);
+      moveTimer = null;
+    }
+    target = null;
+  }
+
+  function getWindowBounds() {
+    const win = getWindow();
+    if (!win || win.isDestroyed()) return null;
+    return win.getBounds();
+  }
+
+  function moveTo(targetX, targetY, { speed = DEFAULT_SPEED_PX_PER_TICK, onDirection } = {}) {
+    const win = getWindow();
+    if (!win || win.isDestroyed()) return null;
+
+    const bounds = win.getBounds();
+    const clamped = clampToWorkArea(targetX, targetY, bounds.width, bounds.height);
+    target = { x: clamped.x, y: clamped.y };
+
+    stop();
+    target = { x: clamped.x, y: clamped.y };
+
+    moveTimer = setInterval(() => {
+      const currentWin = getWindow();
+      if (!currentWin || currentWin.isDestroyed() || !target) {
+        stop();
+        return;
+      }
+
+      const b = currentWin.getBounds();
+      const dx = target.x - b.x;
+      const dy = target.y - b.y;
+      const distance = Math.hypot(dx, dy);
+
+      if (distance <= speed) {
+        const finalPos = clampToWorkArea(target.x, target.y, b.width, b.height);
+        currentWin.setPosition(finalPos.x, finalPos.y, false);
+        stop();
+        return;
+      }
+
+      const nextX = b.x + (dx / distance) * speed;
+      const nextY = b.y + (dy / distance) * speed;
+      const nextPos = clampToWorkArea(nextX, nextY, b.width, b.height);
+
+      if (Math.abs(dx) > 1) {
+        const nextFacing = dx < 0 ? 'left' : 'right';
+        if (nextFacing !== currentFacing) {
+          currentFacing = nextFacing;
+          if (typeof onDirection === 'function') {
+            onDirection(currentFacing);
+          }
+        }
+      }
+
+      currentWin.setPosition(nextPos.x, nextPos.y, false);
+    }, TICK_INTERVAL_MS);
+
+    return { target, facing: currentFacing };
+  }
+
+  function startRoaming({ onDirection } = {}) {
+    const win = getWindow();
+    if (!win || win.isDestroyed()) return null;
+
+    const b = win.getBounds();
+    const primaryArea = screen.getDisplayMatching(b).workArea;
+    const minX = primaryArea.x;
+    const maxX = Math.max(minX, primaryArea.x + primaryArea.width - b.width);
+    const minY = primaryArea.y;
+    const maxY = Math.max(minY, primaryArea.y + primaryArea.height - b.height);
+
+    // Pick a random horizontal destination with subtle vertical variation near the bottom edge
+    const randomX = minX + Math.random() * (maxX - minX);
+    const bottomY = maxY;
+    const randomY = Math.random() < 0.7 ? bottomY : minY + Math.random() * (maxY - minY);
+
+    return moveTo(randomX, randomY, { onDirection });
+  }
+
+  function getScreenInfo() {
+    return {
+      workArea: getCombinedWorkArea(),
+      displays: screen.getAllDisplays().map((d) => ({
+        id: d.id,
+        workArea: d.workArea,
+      })),
+      windowBounds: getWindowBounds(),
+      facing: currentFacing,
+      climbingFallback: 'boundary-roaming',
+    };
+  }
+
+  return {
+    startRoaming,
+    moveTo,
+    stop,
+    getScreenInfo,
+    getFacing: () => currentFacing,
+  };
+}
+
+module.exports = {
+  createMovementService,
+  clampToWorkArea,
+  getCombinedWorkArea,
+};

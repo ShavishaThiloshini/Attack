@@ -8,14 +8,25 @@ import {
 
 function App() {
   const [behavior, setBehavior] = useState(BEHAVIORS.IDLE);
-  const [facing] = useState('right');
+  const [facing, setFacing] = useState('right');
   const engineRef = useRef(null);
 
   useEffect(() => {
+    const unsubscribeFacing = window.attackAPI?.onFacingChange?.((nextFacing) => {
+      if (nextFacing === 'left' || nextFacing === 'right') {
+        setFacing(nextFacing);
+      }
+    });
+
     const engine = createBehaviorEngine({
       initialBehavior: BEHAVIORS.IDLE,
       onChange: (snapshot) => {
         setBehavior(snapshot.behavior);
+        if (!snapshot.paused && snapshot.behavior === BEHAVIORS.WALKING) {
+          window.attackAPI?.startRoaming?.().catch(() => {});
+        } else {
+          window.attackAPI?.stopMovement?.().catch(() => {});
+        }
       },
     });
     engineRef.current = engine;
@@ -43,6 +54,8 @@ function App() {
 
     return () => {
       active = false;
+      window.attackAPI?.stopMovement?.().catch(() => {});
+      if (typeof unsubscribeFacing === 'function') unsubscribeFacing();
       engine.destroy();
       engineRef.current = null;
     };

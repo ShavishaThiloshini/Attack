@@ -27,4 +27,14 @@ contextBridge.exposeInMainWorld('attackAPI', {
     ipcRenderer.invoke('reminders:custom:update', id, updates),
   deleteCustomReminder: (id) =>
     ipcRenderer.invoke('reminders:custom:delete', id),
+
+  // Desktop movement
+  startRoaming: () => ipcRenderer.invoke('movement:start-roaming'),
+  stopMovement: () => ipcRenderer.invoke('movement:stop'),
+  getScreenInfo: () => ipcRenderer.invoke('movement:screen-info'),
+  onFacingChange: (callback) => {
+    const handler = (_event, facing) => callback(facing);
+    ipcRenderer.on('movement:facing', handler);
+    return () => ipcRenderer.removeListener('movement:facing', handler);
+  },
 });
