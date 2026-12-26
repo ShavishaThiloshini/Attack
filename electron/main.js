@@ -6,9 +6,11 @@ const settingsService = require('./services/settingsService');
 const reminderService = require('./services/reminderService');
 const appStateService = require('./services/appStateService');
 const { createMovementService } = require('./services/movementService');
+const { createReminderManager, computeNextRunAt } = require('./services/reminderManager');
 
 let characterWindow = null;
 const movementService = createMovementService(() => characterWindow);
+const reminderManager = createReminderManager();
 
 function notifyFacing(facing) {
   if (characterWindow && !characterWindow.isDestroyed()) {
@@ -129,9 +131,20 @@ function registerIpcHandlers() {
   ipcMain.handle('reminders:preset:get-all', () =>
     reminderService.getPresetReminders()
   );
-  ipcMain.handle('reminders:preset:update', (_event, type, updates) =>
-    reminderService.updatePresetReminder(type, updates)
-  );
+  ipcMain.handle('reminders:preset:update', (_event, type, updates = {}) => {
+    const nextUpdates = { ...updates };
+    if (nextUpdates.enabled === true || nextUpdates.enabled === 1) {
+      const interval = nextUpdates.interval_minutes || 60;
+      if (nextUpdates.next_run_at === undefined) {
+        nextUpdates.next_run_at = computeNextRunAt(interval);
+      }
+    } else if (nextUpdates.enabled === false || nextUpdates.enabled === 0) {
+      nextUpdates.next_run_at = null;
+    }
+    const updated = reminderService.updatePresetReminder(type, nextUpdates);
+    reminderManager.refresh();
+    return updated;
+  });
 
   // Custom reminders
   ipcMain.handle('reminders:custom:get-all', () =>
@@ -181,6 +194,7 @@ app.whenReady().then(async () => {
   await initDatabase(app.getPath('userData'));
   const initialState = appStateService.hydrateFromDatabase();
   registerIpcHandlers();
+  reminderManager.start();
   characterWindow = createCharacterWindow();
   if (!initialState.catVisible) {
     characterWindow.hide();
@@ -194,6 +208,7 @@ app.whenReady().then(async () => {
 });
 
 app.on('before-quit', () => {
+  reminderManager.stop();
   movementService.stop();
   closeDatabase();
 });
