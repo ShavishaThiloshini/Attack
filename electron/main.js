@@ -1,5 +1,4 @@
-const path = require('path');
-const { app, BrowserWindow, Menu, Tray, nativeImage, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain } = require('electron');
 const { createCharacterWindow } = require('./windows/characterWindow');
 const { createSettingsWindow } = require('./windows/settingsWindow');
 const { initDatabase, closeDatabase } = require('./database/database');
@@ -10,7 +9,6 @@ const { createMovementService } = require('./services/movementService');
 const { createReminderManager, computeNextRunAt } = require('./services/reminderManager');
 
 let characterWindow = null;
-let tray = null;
 const movementService = createMovementService(() => characterWindow);
 const reminderManager = createReminderManager();
 
@@ -21,9 +19,6 @@ function notifyFacing(facing) {
 }
 
 function broadcastState(state) {
-  if (tray) {
-    tray.setContextMenu(buildContextMenu());
-  }
   for (const win of BrowserWindow.getAllWindows()) {
     if (!win.isDestroyed()) {
       win.webContents.send('state:changed', state);
@@ -202,26 +197,6 @@ function registerIpcHandlers() {
   });
 }
 
-function createAppTray() {
-  try {
-    const iconPath = path.join(__dirname, '..', 'src', 'assets', 'sprites', 'idle', 'south.png');
-    const icon = nativeImage.createFromPath(iconPath);
-    if (icon.isEmpty()) return;
-    tray = new Tray(icon.resize({ width: 16, height: 16 }));
-    tray.setToolTip('Attack Companion');
-    tray.setContextMenu(buildContextMenu());
-    tray.on('click', () => {
-      if (tray) tray.setContextMenu(buildContextMenu());
-      createSettingsWindow('overview');
-    });
-    tray.on('right-click', () => {
-      if (tray) tray.popUpContextMenu(buildContextMenu());
-    });
-  } catch {
-    // Non-fatal if tray cannot be created
-  }
-}
-
 app.whenReady().then(async () => {
   await initDatabase(app.getPath('userData'));
   const initialState = appStateService.hydrateFromDatabase();
@@ -231,7 +206,6 @@ app.whenReady().then(async () => {
   if (!initialState.catVisible) {
     characterWindow.hide();
   }
-  createAppTray();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -241,10 +215,6 @@ app.whenReady().then(async () => {
 });
 
 app.on('before-quit', () => {
-  if (tray) {
-    tray.destroy();
-    tray = null;
-  }
   reminderManager.stop();
   movementService.stop();
   closeDatabase();
