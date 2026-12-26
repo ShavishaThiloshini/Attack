@@ -76,15 +76,17 @@ function createMovementService(getWindow) {
   }
 
   function startFollowing({ durationMs, speed = 6, onDirection, onComplete } = {}) {
+    if (isFollowing) {
+      return null;
+    }
     stop();
     isFollowing = true;
 
-    const minMs = 45000;
-    const maxMs = 60000;
+    const FOLLOW_DURATION_MS = 15000;
     const followDuration =
       typeof durationMs === 'number' && durationMs > 0
         ? durationMs
-        : Math.floor(Math.random() * (maxMs - minMs + 1)) + minMs;
+        : FOLLOW_DURATION_MS;
 
     moveTimer = setInterval(() => {
       const win = getWindow();
@@ -214,10 +216,20 @@ function createMovementService(getWindow) {
     };
   }
 
+  function moveBy(dx, dy) {
+    const win = getWindow();
+    if (!win || win.isDestroyed()) return null;
+    const b = win.getBounds();
+    const nextPos = clampToWorkArea(b.x + dx, b.y + dy, b.width, b.height);
+    win.setPosition(nextPos.x, nextPos.y, false);
+    return nextPos;
+  }
+
   return {
     startRoaming,
     startFollowing,
     moveTo,
+    moveBy,
     stop,
     getScreenInfo,
     getFacing: () => currentFacing,

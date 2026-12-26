@@ -13,8 +13,11 @@ function createCharacterWindow() {
     height: CHARACTER_WINDOW_HEIGHT,
     x: width - CHARACTER_WINDOW_WIDTH - 40,
     y: height - CHARACTER_WINDOW_HEIGHT - 20,
+    title: '',
     transparent: true,
     frame: false,
+    thickFrame: false,
+    autoHideMenuBar: true,
     alwaysOnTop: true,
     resizable: false,
     skipTaskbar: true,
@@ -25,6 +28,11 @@ function createCharacterWindow() {
       nodeIntegration: false,
       sandbox: true,
     },
+  });
+
+  win.setMenuBarVisibility(false);
+  win.on('page-title-updated', (event) => {
+    event.preventDefault();
   });
 
   if (process.env.NODE_ENV === 'development') {

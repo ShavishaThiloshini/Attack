@@ -55,6 +55,7 @@ contextBridge.exposeInMainWorld('attackAPI', {
     return () => ipcRenderer.removeListener('movement:follow-complete', handler);
   },
 
-  // Context menu
+  // Context menu & window dragging
   showContextMenu: () => ipcRenderer.invoke('menu:show-context'),
+  moveWindowBy: (dx, dy) => ipcRenderer.send('window:move-by', dx, dy),
 });

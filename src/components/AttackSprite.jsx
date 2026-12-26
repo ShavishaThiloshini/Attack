@@ -41,7 +41,13 @@ export function AttackSprite({
     const config = getAnimationConfig(state);
     const intervalMs = Math.max(60, Math.round(1000 / config.fps));
     const timer = setInterval(() => {
-      setFrameIndex((prev) => (prev + 1) % frames.length);
+      setFrameIndex((prev) => {
+        if (!config.loop && prev >= frames.length - 1) {
+          clearInterval(timer);
+          return prev;
+        }
+        return (prev + 1) % frames.length;
+      });
     }, intervalMs);
 
     return () => clearInterval(timer);

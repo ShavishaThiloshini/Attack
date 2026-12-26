@@ -62,7 +62,7 @@ export const ANIMATION_CONFIG = {
   [ANIMATION_STATES.IDLE]: { fps: 1, frameCount: 1, loop: true },
   [ANIMATION_STATES.WALKING]: { fps: 10, frameCount: WALKING_FRAMES.south.length || 8, loop: true },
   [ANIMATION_STATES.SITTING]: { fps: 6, frameCount: SITTING_FRAMES.length || 9, loop: true },
-  [ANIMATION_STATES.SLEEPING]: { fps: 4, frameCount: SLEEPING_FRAMES.length || 9, loop: true },
+  [ANIMATION_STATES.SLEEPING]: { fps: 4, frameCount: SLEEPING_FRAMES.length || 9, loop: false },
   [ANIMATION_STATES.STRETCHING]: { fps: 6, frameCount: STRETCHING_FRAMES.length || 9, loop: true },
   [ANIMATION_STATES.PLAYING]: { fps: 6, frameCount: SITTING_FRAMES.length || 9, loop: true },
   [ANIMATION_STATES.WATCHING]: { fps: 6, frameCount: SITTING_FRAMES.length || 9, loop: true },

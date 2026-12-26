@@ -30,7 +30,7 @@ const AUTONOMOUS_POOL = [
   { behavior: BEHAVIORS.IDLE, weight: 25, minMs: 4000, maxMs: 9000 },
   { behavior: BEHAVIORS.WALKING, weight: 22, minMs: 4000, maxMs: 8000 },
   { behavior: BEHAVIORS.SITTING, weight: 15, minMs: 5000, maxMs: 11000 },
-  { behavior: BEHAVIORS.SLEEPING, weight: 10, minMs: 9000, maxMs: 16000 },
+  { behavior: BEHAVIORS.SLEEPING, weight: 10, minMs: 60000, maxMs: 60000 },
   { behavior: BEHAVIORS.STRETCHING, weight: 8, minMs: 3000, maxMs: 5000 },
   { behavior: BEHAVIORS.PLAYING, weight: 10, minMs: 4000, maxMs: 7000 },
   { behavior: BEHAVIORS.WATCHING, weight: 10, minMs: 4000, maxMs: 8000 },

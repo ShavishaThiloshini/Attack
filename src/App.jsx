@@ -45,6 +45,7 @@ function CharacterCompanion() {
   const clickTimerRef = useRef(null);
   const messageTimerRef = useRef(null);
   const isFollowingRef = useRef(false);
+  const dragStateRef = useRef({ active: false, moved: false, lastX: 0, lastY: 0, startX: 0, startY: 0 });
 
   const clearInteractionTimers = () => {
     if (clickTimerRef.current) {
@@ -58,6 +59,30 @@ function CharacterCompanion() {
   };
 
   useEffect(() => {
+    document.title = '';
+
+    const handleWindowMouseMove = (e) => {
+      const drag = dragStateRef.current;
+      if (!drag.active) return;
+      const totalDist = Math.hypot(e.screenX - drag.startX, e.screenY - drag.startY);
+      if (!drag.moved && totalDist < 5) return;
+      drag.moved = true;
+      const dx = e.screenX - drag.lastX;
+      const dy = e.screenY - drag.lastY;
+      drag.lastX = e.screenX;
+      drag.lastY = e.screenY;
+      if (dx !== 0 || dy !== 0) {
+        window.attackAPI?.moveWindowBy?.(dx, dy);
+      }
+    };
+
+    const handleWindowMouseUp = () => {
+      dragStateRef.current.active = false;
+    };
+
+    window.addEventListener('mousemove', handleWindowMouseMove);
+    window.addEventListener('mouseup', handleWindowMouseUp);
+
     const unsubscribeFacing = window.attackAPI?.onFacingChange?.((nextFacing) => {
       if (typeof nextFacing === 'string' && VALID_DIRECTIONS.has(nextFacing.toLowerCase())) {
         setFacing(nextFacing.toLowerCase());
@@ -117,6 +142,8 @@ function CharacterCompanion() {
     return () => {
       active = false;
       clearInteractionTimers();
+      window.removeEventListener('mousemove', handleWindowMouseMove);
+      window.removeEventListener('mouseup', handleWindowMouseUp);
       window.attackAPI?.stopMovement?.().catch(() => {});
       if (typeof unsubscribeFacing === 'function') unsubscribeFacing();
       if (typeof unsubscribeFollowComplete === 'function') unsubscribeFollowComplete();
@@ -126,7 +153,23 @@ function CharacterCompanion() {
     };
   }, []);
 
+  const handleMouseDown = (e) => {
+    if (e.button !== 0) return;
+    dragStateRef.current = {
+      active: true,
+      moved: false,
+      startX: e.screenX,
+      startY: e.screenY,
+      lastX: e.screenX,
+      lastY: e.screenY,
+    };
+  };
+
   const handleSingleClick = () => {
+    if (dragStateRef.current.moved) {
+      dragStateRef.current.moved = false;
+      return;
+    }
     if (isFollowingRef.current) return;
     if (clickTimerRef.current) clearTimeout(clickTimerRef.current);
 
@@ -177,6 +220,7 @@ function CharacterCompanion() {
     <main
       className="character-shell"
       aria-label="Attack Companion"
+      onMouseDown={handleMouseDown}
       onContextMenu={handleContextMenu}
     >
       {speechText && (

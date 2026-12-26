@@ -3,10 +3,17 @@ const { BrowserWindow } = require('electron');
 
 let settingsWindow = null;
 
+function focusSettingsWindow(win) {
+  if (!win || win.isDestroyed()) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+  win.moveTop();
+}
+
 function createSettingsWindow(section = 'overview') {
   if (settingsWindow && !settingsWindow.isDestroyed()) {
-    settingsWindow.show();
-    settingsWindow.focus();
+    focusSettingsWindow(settingsWindow);
     settingsWindow.webContents.send('settings:navigate', section);
     return settingsWindow;
   }
@@ -18,6 +25,7 @@ function createSettingsWindow(section = 'overview') {
     minHeight: 480,
     title: 'Project Attack — Settings',
     autoHideMenuBar: true,
+    show: false,
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload.js'),
       contextIsolation: true,
@@ -25,6 +33,8 @@ function createSettingsWindow(section = 'overview') {
       sandbox: true,
     },
   });
+
+  settingsWindow.setMenuBarVisibility(false);
 
   const query = `?view=settings&section=${encodeURIComponent(section)}`;
   if (process.env.NODE_ENV === 'development') {
@@ -34,6 +44,10 @@ function createSettingsWindow(section = 'overview') {
       query: { view: 'settings', section },
     });
   }
+
+  settingsWindow.once('ready-to-show', () => {
+    focusSettingsWindow(settingsWindow);
+  });
 
   settingsWindow.on('closed', () => {
     settingsWindow = null;
